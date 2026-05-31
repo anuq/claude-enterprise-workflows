@@ -1,0 +1,36 @@
+spring:
+  main:
+    web-application-type: none   # CLI app, no web server
+    banner-mode: "off"
+
+logging:
+  level:
+    root: INFO
+    com.example.rca: INFO
+    io.fabric8: WARN
+    org.apache.kafka: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n"
+
+rca:
+  claude:
+    # API key is read from ANTHROPIC_API_KEY env var by the SDK.
+    model: claude-sonnet-4-5
+    max-tokens: 8192
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # For AWS MSK with IAM auth, set: SASL_SSL
+    security-protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    request-timeout-ms: 30000
+
+  kubernetes:
+    # Leave null to use in-cluster config or ~/.kube/config
+    kubeconfig-path: ${KUBECONFIG_PATH:}
+    default-namespace: default
+
+  oracle:
+    enabled: ${ORACLE_ENABLED:true}
+    jdbc-url: ${ORACLE_JDBC_URL:jdbc:oracle:thin:@//localhost:1521/ORCLPDB1}
+    username: ${ORACLE_USERNAME:rca_reader}
+    # Password supplied via ORACLE_PASSWORD env var — never stored in config

@@ -1,0 +1,144 @@
+{
+  "namespace": "payments",
+  "startTime": "2024-11-01T14:00:00Z",
+  "endTime": "2024-11-01T16:00:00Z",
+  "metadata": {
+    "totalPodRestarts": 14,
+    "oomKilledCount": 4,
+    "crashLoopCount": 2,
+    "maxKafkaLagObserved": 184320,
+    "highestLagConsumerGroup": "payment-processor-group",
+    "errorLogCount": 312,
+    "warnLogCount": 1045,
+    "scaleOutEvents": 3,
+    "scaleInEvents": 0,
+    "slowQueriesCount": 7,
+    "maxQueryElapsedMs": 8450,
+    "affectedServices": "payment-service, settlement-service",
+    "incidentSeverity": "P1"
+  },
+  "podEvents": [
+    {
+      "podName": "payment-service-7d9f6b8c4-xk2lp",
+      "containerName": "payment-service",
+      "reason": "OOMKilled",
+      "message": "Container exceeded memory limit of 1Gi",
+      "timestamp": "2024-11-01T14:07:33Z",
+      "restartCount": 1,
+      "nodeName": "ip-10-0-3-44.ec2.internal",
+      "memoryLimitBytes": 1073741824,
+      "memoryUsageBytes": 1071000000
+    },
+    {
+      "podName": "payment-service-7d9f6b8c4-xk2lp",
+      "containerName": "payment-service",
+      "reason": "OOMKilled",
+      "message": "Container exceeded memory limit of 1Gi",
+      "timestamp": "2024-11-01T14:19:12Z",
+      "restartCount": 2,
+      "nodeName": "ip-10-0-3-44.ec2.internal",
+      "memoryLimitBytes": 1073741824,
+      "memoryUsageBytes": 1072500000
+    },
+    {
+      "podName": "payment-service-7d9f6b8c4-aa11b",
+      "containerName": "payment-service",
+      "reason": "CrashLoopBackOff",
+      "message": "Back-off restarting failed container",
+      "timestamp": "2024-11-01T14:31:05Z",
+      "restartCount": 5,
+      "nodeName": "ip-10-0-3-91.ec2.internal"
+    }
+  ],
+  "podLogs": [
+    {
+      "podName": "payment-service-7d9f6b8c4-xk2lp",
+      "containerName": "payment-service",
+      "timestamp": "2024-11-01T14:06:50Z",
+      "level": "WARN",
+      "message": "HikariPool-1 - Connection is not available, request timed out after 30000ms",
+      "traceId": "a1b2c3d4e5f6"
+    },
+    {
+      "podName": "payment-service-7d9f6b8c4-xk2lp",
+      "containerName": "payment-service",
+      "timestamp": "2024-11-01T14:07:10Z",
+      "level": "ERROR",
+      "message": "java.lang.OutOfMemoryError: Java heap space",
+      "traceId": "a1b2c3d4e5f6"
+    },
+    {
+      "podName": "payment-service-7d9f6b8c4-aa11b",
+      "containerName": "payment-service",
+      "timestamp": "2024-11-01T14:30:44Z",
+      "level": "ERROR",
+      "message": "Kafka consumer group rebalance triggered: member left due to session timeout",
+      "traceId": "f6e5d4c3b2a1"
+    }
+  ],
+  "hpaEvents": [
+    {
+      "hpaName": "payment-service-hpa",
+      "targetDeployment": "payment-service",
+      "timestamp": "2024-11-01T14:12:00Z",
+      "previousReplicas": 3,
+      "desiredReplicas": 6,
+      "currentReplicas": 3,
+      "scaleReason": "memory utilization 95% > 80% threshold",
+      "metrics": {
+        "memory": "95%",
+        "cpu": "72%"
+      }
+    }
+  ],
+  "kafkaLagSnapshots": [
+    {
+      "consumerGroup": "payment-processor-group",
+      "topic": "payment-events",
+      "partition": 0,
+      "currentOffset": 1450200,
+      "logEndOffset": 1542360,
+      "lag": 92160,
+      "capturedAt": "2024-11-01T14:25:00Z",
+      "assignedMemberId": "consumer-1"
+    },
+    {
+      "consumerGroup": "payment-processor-group",
+      "topic": "payment-events",
+      "partition": 1,
+      "currentOffset": 1448000,
+      "logEndOffset": 1540160,
+      "lag": 92160,
+      "capturedAt": "2024-11-01T14:25:00Z",
+      "assignedMemberId": "consumer-2"
+    }
+  ],
+  "oracleSlowQueries": [
+    {
+      "sqlId": "8gk2bx9fj1ms",
+      "sqlText": "SELECT * FROM payment_transactions WHERE status = :1 AND created_date > :2 ORDER BY created_date",
+      "elapsedTimeMicros": 8450000,
+      "cpuTimeMicros": 3200000,
+      "bufferGets": 1840000,
+      "diskReads": 92000,
+      "executions": 1420,
+      "rowsProcessed": 1420000,
+      "lastActiveTime": "2024-11-01T14:22:00Z",
+      "parsingSchemaName": "PAYMENTS",
+      "module": "payment-service"
+    }
+  ],
+  "cloudWatchAlarms": [
+    {
+      "alarmName": "payment-service-high-memory",
+      "alarmDescription": "Payment service memory utilization exceeds 90%",
+      "state": "ALARM",
+      "previousState": "OK",
+      "stateChangedAt": "2024-11-01T14:08:00Z",
+      "metricName": "MemoryUtilization",
+      "namespace": "ContainerInsights",
+      "threshold": 90.0,
+      "actualValue": 96.5
+    }
+  ]
+}

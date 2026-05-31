@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  eks-incident-rca-generator:
+    name: Build & Test — eks-incident-rca-generator
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: eks-incident-rca-generator
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build and run tests
+        run: mvn -B clean verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: eks-incident-rca-generator/target/surefire-reports/
+          if-no-files-found: ignore
