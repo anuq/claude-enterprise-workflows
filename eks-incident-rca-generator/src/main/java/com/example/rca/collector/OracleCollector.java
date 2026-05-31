@@ -1,6 +1,7 @@
 package com.example.rca.collector;
 
 import com.example.rca.model.IncidentBundle;
+import com.example.rca.model.OracleSlowQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -108,7 +109,7 @@ public class OracleCollector {
 
             log.info("Found {} slow queries in Oracle V$SQL", slowQueries.size());
 
-            List<Object> mappedQueries = slowQueries.stream()
+            List<OracleSlowQuery> mappedQueries = slowQueries.stream()
                     .map(this::mapToOracleSlowQuery)
                     .toList();
 
@@ -124,14 +125,27 @@ public class OracleCollector {
         }
     }
 
-    private Object mapToOracleSlowQuery(Map<String, Object> row) {
-        // Map raw JDBC row to OracleSlowQuery model
-        // Real implementation uses OracleSlowQuery.builder()
+    private OracleSlowQuery mapToOracleSlowQuery(Map<String, Object> row) {
         log.debug("Mapping Oracle query: sql_id={} elapsed_ms={}",
                 row.get("sql_id"),
                 row.get("elapsed_time_micros") != null
-                        ? (Long) row.get("elapsed_time_micros") / 1000 : "N/A");
-        return row;
+                        ? ((Number) row.get("elapsed_time_micros")).longValue() / 1000 : "N/A");
+        return OracleSlowQuery.builder()
+                .sqlId((String) row.get("sql_id"))
+                .sqlText((String) row.get("sql_text"))
+                .elapsedTimeMicros(toLong(row.get("elapsed_time_micros")))
+                .cpuTimeMicros(toLong(row.get("cpu_time_micros")))
+                .bufferGets(toLong(row.get("buffer_gets")))
+                .diskReads(toLong(row.get("disk_reads")))
+                .executions(toLong(row.get("executions")))
+                .rowsProcessed(toLong(row.get("rows_processed")))
+                .parsingSchemaName((String) row.get("PARSING_SCHEMA_NAME"))
+                .module((String) row.get("MODULE"))
+                .build();
+    }
+
+    private static long toLong(Object value) {
+        return value instanceof Number n ? n.longValue() : 0L;
     }
 
     private void collectBlockingSessions(IncidentBundle.IncidentBundleBuilder builder) {

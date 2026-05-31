@@ -1,24 +1,11 @@
 package com.example.rca.llm;
 
-import com.anthropic.sdk.Anthropic;
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.example.rca.config.RcaProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * Selects and constructs the appropriate {@link LlmClient} based on configuration.
- *
- * <p>Backend selection is driven by {@code rca.llm.backend}:
- * <ul>
- *   <li>{@code gateway} (default) — internal LLM gateway/proxy</li>
- *   <li>{@code anthropic} — direct Anthropic API</li>
- *   <li>{@code offline} — write prompt to file, no network call</li>
- * </ul>
- *
- * <p>The factory is deliberately lazy about constructing the Anthropic SDK client: in gateway
- * or offline deployments the SDK may be present on the classpath but never initialized, and we
- * don't want to require {@code ANTHROPIC_API_KEY} in those environments.
- */
 @Slf4j
 public class LlmClientFactory {
 
@@ -40,7 +27,7 @@ public class LlmClientFactory {
                 yield new GatewayLlmClient(properties.getLlm().getGateway(), mapper);
             }
             case "anthropic" -> {
-                Anthropic sdk = Anthropic.builder().build(); // reads ANTHROPIC_API_KEY
+                AnthropicClient sdk = AnthropicOkHttpClient.fromEnv();
                 yield new AnthropicApiLlmClient(sdk, properties.getLlm().getAnthropic());
             }
             case "offline" -> new OfflineLlmClient(properties.getLlm().getOffline());

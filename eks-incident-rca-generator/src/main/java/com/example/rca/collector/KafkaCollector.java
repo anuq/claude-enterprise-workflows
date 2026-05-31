@@ -11,6 +11,8 @@ import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.stereotype.Component;
 
+import com.example.rca.model.KafkaLagSnapshot;
+
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
@@ -48,7 +50,7 @@ public class KafkaCollector {
 
         log.info("Collecting Kafka consumer lag snapshots (topic filter={})", filterTopic);
 
-        List<Object> lagSnapshots = new ArrayList<>();
+        List<KafkaLagSnapshot> lagSnapshots = new ArrayList<>();
 
         try {
             Collection<ConsumerGroupListing> groups = kafkaAdminClient
@@ -63,7 +65,7 @@ public class KafkaCollector {
                 if (groupId.startsWith("__")) continue;
 
                 try {
-                    List<Object> groupLag = collectGroupLag(groupId, filterTopic);
+                    List<KafkaLagSnapshot> groupLag = collectGroupLag(groupId, filterTopic);
                     lagSnapshots.addAll(groupLag);
                 } catch (Exception e) {
                     log.warn("Failed to collect lag for group={}: {}", groupId, e.getMessage());
@@ -82,7 +84,7 @@ public class KafkaCollector {
 
     // ── Private Helpers ──────────────────────────────────────────────────────
 
-    private List<Object> collectGroupLag(String groupId, String filterTopic)
+    private List<KafkaLagSnapshot> collectGroupLag(String groupId, String filterTopic)
             throws ExecutionException, InterruptedException {
 
         ListConsumerGroupOffsetsResult offsetsResult = kafkaAdminClient
@@ -123,16 +125,15 @@ public class KafkaCollector {
                         groupId, tp.topic(), tp.partition(), lag);
             }
 
-            // Return KafkaLagSnapshot.builder()...build() in real implementation
-            return (Object) Map.of(
-                    "consumerGroup", groupId,
-                    "topic", tp.topic(),
-                    "partition", tp.partition(),
-                    "currentOffset", committed,
-                    "logEndOffset", logEnd,
-                    "lag", lag,
-                    "capturedAt", capturedAt.toString()
-            );
+            return KafkaLagSnapshot.builder()
+                    .consumerGroup(groupId)
+                    .topic(tp.topic())
+                    .partition(tp.partition())
+                    .currentOffset(committed)
+                    .logEndOffset(logEnd)
+                    .lag(lag)
+                    .capturedAt(capturedAt)
+                    .build();
         }).collect(Collectors.toList());
     }
 }

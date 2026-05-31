@@ -25,7 +25,8 @@
 
     <properties>
         <java.version>21</java.version>
-        <anthropic-sdk.version>0.8.0</anthropic-sdk.version>
+        <lombok.version>1.18.38</lombok.version>
+        <anthropic-sdk.version>2.35.0</anthropic-sdk.version>
         <fabric8.version>6.12.0</fabric8.version>
         <kafka-clients.version>3.7.0</kafka-clients.version>
         <aws-sdk.version>2.25.40</aws-sdk.version>
@@ -41,6 +42,10 @@
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
             <optional>true</optional>
         </dependency>
@@ -48,7 +53,7 @@
         <!-- Anthropic Java SDK -->
         <dependency>
             <groupId>com.anthropic</groupId>
-            <artifactId>sdk</artifactId>
+            <artifactId>anthropic-java</artifactId>
             <version>${anthropic-sdk.version}</version>
         </dependency>
 
@@ -149,6 +154,7 @@
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
