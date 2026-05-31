@@ -1,5 +1,7 @@
 package com.example.rca.cli;
 
+import org.springframework.stereotype.Component;
+
 import com.example.rca.model.RcaReport;
 import com.example.rca.report.MarkdownReportGenerator;
 import com.example.rca.service.RcaService;
@@ -15,11 +17,12 @@ import java.time.Instant;
 import java.util.concurrent.Callable;
 
 /**
- * CLI entry point for generating an RCA.
+ * {@code rca} — combined collect + analyze in one step. Use this when a single host can reach
+ * both the infrastructure (EKS/Kafka/Oracle) and the LLM backend.
  *
  * <p>Example:
  * <pre>
- *   java -jar eks-rca-generator.jar rca \
+ *   rca-generator rca \
  *       --namespace payments \
  *       --start 2024-11-01T14:00:00Z \
  *       --end   2024-11-01T16:00:00Z \
@@ -28,11 +31,11 @@ import java.util.concurrent.Callable;
  * </pre>
  */
 @Slf4j
+@Component
 @Command(
         name = "rca",
         mixinStandardHelpOptions = true,
-        version = "EKS Incident RCA Generator 1.0.0",
-        description = "Generates a Claude-powered Root Cause Analysis from EKS, Kafka, and Oracle signals."
+        description = "Collect signals and generate an RCA in one step (single-host mode)."
 )
 @RequiredArgsConstructor
 public class RcaCommand implements Callable<Integer> {

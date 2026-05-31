@@ -18,7 +18,7 @@ import picocli.CommandLine.IFactory;
 @RequiredArgsConstructor
 public class CliRunner implements CommandLineRunner, ExitCodeGenerator {
 
-    private final RcaCommand rcaCommand;
+    private final RootCommand rootCommand;
     private final IFactory picocliFactory; // provided by picocli-spring-boot-starter
     private final ConfigurableApplicationContext applicationContext;
 
@@ -28,11 +28,11 @@ public class CliRunner implements CommandLineRunner, ExitCodeGenerator {
     public void run(String... args) {
         // If no args provided, print usage instead of attempting a run
         if (args.length == 0) {
-            new CommandLine(rcaCommand, picocliFactory).usage(System.out);
+            new CommandLine(rootCommand, picocliFactory).usage(System.out);
             exitCode = 0;
             return;
         }
-        exitCode = new CommandLine(rcaCommand, picocliFactory).execute(args);
+        exitCode = new CommandLine(rootCommand, picocliFactory).execute(args);
     }
 
     @Override

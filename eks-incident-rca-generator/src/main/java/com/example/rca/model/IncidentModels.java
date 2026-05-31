@@ -2,6 +2,7 @@ package com.example.rca.model;
 
 import lombok.Builder;
 import lombok.Data;
+import lombok.extern.jackson.Jacksonized;
 
 import java.time.Instant;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.Map;
  */
 @Data
 @Builder
+@Jacksonized
 class PodEvent {
     private String podName;
     private String containerName;
@@ -30,6 +32,7 @@ class PodEvent {
  */
 @Data
 @Builder
+@Jacksonized
 class PodLogEntry {
     private String podName;
     private String containerName;
@@ -45,6 +48,7 @@ class PodLogEntry {
  */
 @Data
 @Builder
+@Jacksonized
 class HpaEvent {
     private String hpaName;
     private String targetDeployment;
@@ -63,6 +67,7 @@ class HpaEvent {
  */
 @Data
 @Builder
+@Jacksonized
 class KafkaLagSnapshot {
     private String consumerGroup;
     private String topic;
@@ -81,6 +86,7 @@ class KafkaLagSnapshot {
  */
 @Data
 @Builder
+@Jacksonized
 class OracleSlowQuery {
     private String sqlId;
     private String sqlText;         // first 200 chars
@@ -102,6 +108,7 @@ class OracleSlowQuery {
  */
 @Data
 @Builder
+@Jacksonized
 class CloudWatchAlarm {
     private String alarmName;
     private String alarmDescription;
@@ -122,6 +129,7 @@ class CloudWatchAlarm {
  */
 @Data
 @Builder
+@Jacksonized
 class IncidentMetadata {
     private int totalPodRestarts;
     private int oomKilledCount;

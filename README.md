@@ -37,10 +37,11 @@ claude-enterprise-workflows/
 These workflows share a common philosophy:
 
 1. **Domain context over generic prompting.** Claude is given senior-engineer system prompts with real Spring/Kafka/Oracle/EKS failure patterns, so its reasoning reflects the stack — not generic advice.
-2. **Best-effort signal collection.** A missing data source degrades gracefully rather than failing the whole run.
-3. **Structured output contracts.** Claude is asked for strict JSON, parsed defensively so a slightly off response still yields a usable result.
-4. **Human-in-the-loop.** Every output is a *draft* for an engineer to review — these tools accelerate judgment, they don't replace it.
-5. **Secrets stay in the environment.** No API keys or DB passwords in config files.
+2. **Works in locked-down enterprises.** The LLM backend is pluggable (internal gateway/proxy, direct API, or fully offline), and signal collection is decoupled from analysis so a host with infrastructure access never needs outbound internet.
+3. **Best-effort signal collection.** A missing data source degrades gracefully rather than failing the whole run.
+4. **Structured output contracts.** Claude is asked for strict JSON, parsed defensively so a slightly off response still yields a usable result.
+5. **Human-in-the-loop.** Every output is a *draft* for an engineer to review — these tools accelerate judgment, they don't replace it.
+6. **Secrets stay in the environment.** No API keys, gateway tokens, or DB passwords in config files.
 
 ## Tech stack
 

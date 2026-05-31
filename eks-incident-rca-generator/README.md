@@ -4,6 +4,14 @@ A Claude-powered command-line tool that automatically generates a structured **R
 
 It aggregates incident signals from across your stack — Kubernetes pod events, application logs, HPA scaling history, Kafka consumer lag, and Oracle slow queries — then uses Anthropic's Claude to correlate them, establish a timeline, identify the root cause, and produce prioritized remediation recommendations.
 
+## Built for locked-down enterprises
+
+Not every enterprise allows outbound calls to public LLM APIs, and not every host with infrastructure access is allowed on the internet. This tool is designed for those constraints:
+
+- **Pluggable LLM backend.** Claude is reached through one of three backends, selected by config: an **internal LLM gateway/proxy** (the default — for orgs that route all model traffic through an approved internal endpoint), the **direct Anthropic API** (for environments with egress), or a fully **offline** mode (writes the prompt to a file for manual paste into an approved Claude interface).
+- **Split collection from analysis.** Run `collect` on a host that has cluster/Kafka/Oracle access but no internet — it emits a portable bundle file and makes zero LLM calls. Run `analyze` on a separate host that has gateway access but no infrastructure credentials. Or run `rca` to do both at once when a single host can.
+- **No secrets in config.** API keys and DB passwords are read from environment variables at runtime; the bundle file is plain JSON so it can be inspected or redacted before analysis.
+
 ## Why this exists
 
 During a production incident, an on-call engineer spends the first 30–60 minutes manually correlating signals across four or five different consoles: `kubectl`, the Kafka lag dashboard, the Oracle AWR/V$SQL views, CloudWatch, and a wall of pod logs. The hard part isn't reading any single source — it's **correlating them** to find which event was the trigger versus which were downstream symptoms.
@@ -43,7 +51,7 @@ This tool does that correlation work. It collects the raw signals, hands them to
                   │  │  PromptBuilder │  │
                   │  └────────────────┘  │
                   │  ┌────────────────┐  │
-                  │  │ Anthropic SDK  │  │ ──► Claude
+                  │  │  LlmClient     │  │ ──► gateway | anthropic | offline
                   │  └────────────────┘  │
                   │  ┌────────────────┐  │
                   │  │ ResponseParser │  │
@@ -55,24 +63,47 @@ This tool does that correlation work. It collects the raw signals, hands them to
                   └─────────────────────┘
 ```
 
+The `LlmClient` interface decouples the analyzer from how Claude is reached. `GatewayLlmClient` (default) speaks plain HTTP to an internal proxy; `AnthropicApiLlmClient` uses the official SDK for direct egress; `OfflineLlmClient` writes the prompt to a file for air-gapped manual analysis. The backend is chosen by `LLM_BACKEND` and constructed by `LlmClientFactory`.
+
 Each collector is **best-effort**: if one source is unavailable (e.g. Oracle unreachable), the pipeline continues with a partial bundle and still produces a useful RCA.
 
 ## Prerequisites
 
 - Java 21+
 - Maven 3.9+
-- An Anthropic API key
-- Access to the target EKS cluster (kubeconfig or in-cluster service account)
-- Kafka bootstrap endpoint reachable from where you run the tool
+- One reachable LLM backend: an internal gateway URL+token, an Anthropic API key, or neither (offline mode)
+- Access to the target EKS cluster (kubeconfig or in-cluster service account) — on the collection host
+- Kafka bootstrap endpoint reachable from the collection host
 - (Optional) Oracle read-only credentials with `SELECT` on `V$SQL` / `V$SESSION`
 
 ## Configuration
 
-All configuration is via environment variables (see `src/main/resources/application.yml`):
+All configuration is via environment variables (see `src/main/resources/application.yml`).
+
+### LLM backend (choose one via `LLM_BACKEND`)
+
+| `LLM_BACKEND` | When to use | Key variables |
+|---|---|---|
+| `gateway` (default) | Org routes model traffic through an internal proxy | `LLM_GATEWAY_URL`, `LLM_GATEWAY_TOKEN`, `LLM_WIRE_FORMAT` |
+| `anthropic` | Direct egress to `api.anthropic.com` is permitted | `ANTHROPIC_API_KEY` |
+| `offline` | Air-gapped; no LLM endpoint reachable | `LLM_PROMPT_OUT` (where the prompt is written) |
+
+Gateway specifics:
 
 | Variable | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Anthropic API key (required) |
+| `LLM_GATEWAY_URL` | Full gateway endpoint, e.g. `https://llm-gateway.corp.internal/v1/messages` |
+| `LLM_GATEWAY_TOKEN` | Auth token (env-var name is configurable) |
+| `LLM_WIRE_FORMAT` | `ANTHROPIC_MESSAGES` (default) or `OPENAI_CHAT` — match what your gateway expects |
+| `LLM_AUTH_SCHEME` | `bearer` (default), `x-api-key`, or `header` |
+| `LLM_MODEL` | Model id as recognized by the gateway |
+
+The gateway client uses the plain JDK HTTP client (no vendor SDK on this path) and honors standard `HTTP_PROXY` / `HTTPS_PROXY` environment variables. Extra headers some gateways require (tenant id, cost center, etc.) can be set under `rca.llm.gateway.extra-headers` in `application.yml`.
+
+### Infrastructure sources
+
+| Variable | Purpose |
+|---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | Kafka/MSK bootstrap servers |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` or `SASL_SSL` (MSK + IAM) |
 | `KUBECONFIG_PATH` | Path to kubeconfig (omit for in-cluster) |
@@ -80,7 +111,25 @@ All configuration is via environment variables (see `src/main/resources/applicat
 | `ORACLE_JDBC_URL` | Oracle JDBC URL |
 | `ORACLE_USERNAME` / `ORACLE_PASSWORD` | Oracle read-only credentials |
 
-> **Security note:** No secrets are stored in config files. The Anthropic key and Oracle password are read from the environment at runtime.
+> **Security note:** No secrets are stored in config files. Tokens and passwords are read from the environment at runtime.
+
+## Execution modes
+
+The tool has three subcommands. The split between `collect` and `analyze` is what makes it work across a network boundary.
+
+```
+┌─────────────────────┐         bundle.json          ┌─────────────────────┐
+│  Collection host    │  ──────────────────────────► │   Analysis host     │
+│  (cluster/Kafka/    │   (portable, plain JSON,      │  (LLM gateway       │
+│   Oracle access,    │    no secrets if redacted)    │   access, no infra  │
+│   NO internet)      │                               │   credentials)      │
+│                     │                               │                     │
+│  rca-generator      │                               │  rca-generator      │
+│    collect          │                               │    analyze          │
+└─────────────────────┘                               └─────────────────────┘
+
+         …or, when one host can reach both:  rca-generator rca
+```
 
 ## Build & Run
 
@@ -88,27 +137,53 @@ All configuration is via environment variables (see `src/main/resources/applicat
 # Build
 mvn clean package
 
-# Run via the jar
-java -jar target/eks-incident-rca-generator-1.0.0-SNAPSHOT.jar rca \
+# ── Single-host: collect + analyze in one step ──────────────────────────────
+LLM_BACKEND=gateway \
+LLM_GATEWAY_URL=https://llm-gateway.corp.internal/v1/messages \
+LLM_GATEWAY_TOKEN=*** \
+java -jar target/eks-incident-rca-generator-1.1.0-SNAPSHOT.jar rca \
     --namespace payments \
     --start 2024-11-01T14:00:00Z \
     --end   2024-11-01T16:00:00Z \
     --kafka-topic payment-events \
     --output rca-report.md
 
+# ── Split mode ──────────────────────────────────────────────────────────────
+# On the collection host (no internet needed):
+java -jar target/...jar collect \
+    --namespace payments \
+    --start 2024-11-01T14:00:00Z --end 2024-11-01T16:00:00Z \
+    --bundle incident-bundle.json
+
+# Move incident-bundle.json to the analysis host, then:
+LLM_BACKEND=gateway LLM_GATEWAY_URL=... LLM_GATEWAY_TOKEN=*** \
+java -jar target/...jar analyze \
+    --bundle incident-bundle.json \
+    --output rca-report.md
+
+# ── Offline / air-gapped ─────────────────────────────────────────────────────
+# 1) Collect normally. 2) Generate the prompt file:
+LLM_BACKEND=offline java -jar target/...jar analyze \
+    --bundle incident-bundle.json
+# 3) Paste rca-prompt.txt into an approved Claude interface, save the reply, then:
+java -jar target/...jar analyze \
+    --bundle incident-bundle.json \
+    --from-response claude-reply.json \
+    --output rca-report.md
+
 # Or use the helper script
-./scripts/run-rca.sh payments 2024-11-01T14:00:00Z 2024-11-01T16:00:00Z payment-events
+./scripts/run-rca.sh rca     payments 2024-11-01T14:00:00Z 2024-11-01T16:00:00Z payment-events
+./scripts/run-rca.sh collect payments 2024-11-01T14:00:00Z 2024-11-01T16:00:00Z
+./scripts/run-rca.sh analyze incident-bundle.json rca-report.md
 ```
 
 ## CLI options
 
-| Option | Description |
-|---|---|
-| `-n, --namespace` | Kubernetes namespace to investigate (required) |
-| `-s, --start` | Incident window start, ISO-8601 (required) |
-| `-e, --end` | Incident window end, ISO-8601 (required) |
-| `-t, --kafka-topic` | Focus Kafka lag collection on one topic (optional) |
-| `-o, --output` | Output Markdown path (default `rca-report.md`) |
+`collect` and `rca` share: `-n/--namespace` (required), `-s/--start` (required), `-e/--end` (required), `-t/--kafka-topic` (optional).
+
+- `collect` adds `-b/--bundle` (output bundle path).
+- `analyze` takes `-b/--bundle` (input), `-o/--output` (report path), and optional `--from-response` (parse an externally-produced model reply instead of calling the backend).
+- `rca` adds `-o/--output` (report path).
 
 ## Example
 
@@ -133,5 +208,7 @@ Unit tests cover the JSON response parsing (including malformed-response fallbac
 ## Limitations & notes
 
 - The collectors include intentional placeholders where mapping raw client objects (Fabric8 `Event`, Kafka offsets, Oracle rows) to the typed models is sketched rather than fully wired. These are marked in-code and are the natural first extension point.
+- The Anthropic Java SDK is only exercised on the `anthropic` backend. Gateway and offline deployments never initialize it (though it remains on the classpath). Verify the SDK artifact version and model id in `pom.xml` / config against current Anthropic releases before publishing.
 - Token usage scales with log volume; the Kubernetes collector caps log lines per pod and samples pods to keep prompts bounded.
+- The bundle file is plain JSON and may contain log excerpts. If your data-handling policy requires it, redact the bundle between `collect` and `analyze`.
 - This produces a **draft** RCA. A human engineer should always review before publishing.

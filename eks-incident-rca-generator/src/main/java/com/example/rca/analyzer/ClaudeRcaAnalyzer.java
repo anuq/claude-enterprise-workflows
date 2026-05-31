@@ -1,19 +1,12 @@
 package com.example.rca.analyzer;
 
-import com.anthropic.sdk.Anthropic;
-import com.anthropic.sdk.models.Message;
-import com.anthropic.sdk.models.MessageCreateParams;
-import com.anthropic.sdk.models.Model;
-import com.example.rca.config.RcaProperties;
+import com.example.rca.llm.LlmClient;
+import com.example.rca.llm.LlmResponse;
 import com.example.rca.model.IncidentBundle;
 import com.example.rca.model.RcaReport;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-
-import java.time.Instant;
-import java.util.UUID;
 
 /**
  * Core Claude-powered RCA analyzer.
@@ -69,9 +62,7 @@ public class ClaudeRcaAnalyzer {
             Output ONLY valid JSON matching the RcaReportJson schema. No prose outside the JSON.
             """;
 
-    private final Anthropic anthropicClient;
-    private final RcaProperties properties;
-    private final ObjectMapper objectMapper;
+    private final LlmClient llmClient;
     private final PromptBuilder promptBuilder;
     private final RcaResponseParser responseParser;
 
@@ -82,19 +73,43 @@ public class ClaudeRcaAnalyzer {
      * @return fully parsed and structured RCA report
      */
     public RcaReport analyze(IncidentBundle bundle) {
-        log.info("Starting Claude RCA analysis for namespace={} window=[{} -> {}]",
-                bundle.getNamespace(), bundle.getStartTime(), bundle.getEndTime());
+        log.info("Starting RCA analysis for namespace={} window=[{} -> {}] backend={}",
+                bundle.getNamespace(), bundle.getStartTime(), bundle.getEndTime(),
+                llmClient.backendId());
 
         // Phase 1: Build the analysis prompt
         String userPrompt = promptBuilder.buildAnalysisPrompt(bundle);
-
         log.debug("Built analysis prompt ({} chars)", userPrompt.length());
 
-        // Phase 2: Call Claude
-        String rawResponse = callClaude(userPrompt);
+        // Phase 2: Call the LLM backend
+        LlmResponse llmResponse = llmClient.complete(SYSTEM_PROMPT, userPrompt);
+
+        // Offline backend short-circuit: no completion was produced, the prompt was written
+        // to a file for manual paste. Return a marker report so the CLI can inform the user.
+        if (!llmClient.isOnline()) {
+            log.info("Offline backend in use — prompt written for manual analysis, "
+                    + "no report generated automatically.");
+            return RcaReport.builder()
+                    .title("Offline mode — prompt generated for manual analysis")
+                    .severity("PENDING")
+                    .namespace(bundle.getNamespace())
+                    .incidentStart(bundle.getStartTime())
+                    .incidentEnd(bundle.getEndTime())
+                    .modelUsed(llmResponse.getBackendId())
+                    .executiveSummary("This environment has no reachable LLM endpoint. "
+                            + "The assembled prompt has been written to a file; paste it into "
+                            + "an approved Claude interface and feed the response back via "
+                            + "'analyze --from-response'.")
+                    .build();
+        }
 
         // Phase 3: Parse structured response into RcaReport
-        RcaReport report = responseParser.parse(rawResponse, bundle);
+        RcaReport report = responseParser.parse(llmResponse.getText(), bundle);
+
+        // Attach provenance from the LLM response
+        report.setModelUsed(llmResponse.getModel());
+        report.setPromptTokens(llmResponse.getPromptTokens());
+        report.setCompletionTokens(llmResponse.getCompletionTokens());
 
         log.info("RCA analysis complete: severity={} rootCause={}",
                 report.getSeverity(),
@@ -105,35 +120,15 @@ public class ClaudeRcaAnalyzer {
         return report;
     }
 
-    // ── Claude API Interaction ────────────────────────────────────────────────
-
-    private String callClaude(String userPrompt) {
-        log.info("Calling Claude API (model={})", properties.getClaude().getModel());
-
-        try {
-            MessageCreateParams params = MessageCreateParams.builder()
-                    .model(Model.CLAUDE_SONNET_4_5)
-                    .maxTokens(properties.getClaude().getMaxTokens())
-                    .system(SYSTEM_PROMPT)
-                    .addUserMessage(userPrompt)
-                    .build();
-
-            Message response = anthropicClient.messages().create(params);
-
-            String content = response.content().stream()
-                    .filter(block -> block.type().toString().equals("text"))
-                    .map(block -> block.text().orElse(""))
-                    .reduce("", String::concat);
-
-            log.info("Claude response received: inputTokens={} outputTokens={}",
-                    response.usage().inputTokens(),
-                    response.usage().outputTokens());
-
-            return content;
-
-        } catch (Exception e) {
-            log.error("Claude API call failed: {}", e.getMessage(), e);
-            throw new RcaAnalysisException("Claude API call failed: " + e.getMessage(), e);
-        }
+    /**
+     * Parses an RCA report from a raw LLM response that was produced out-of-band
+     * (e.g. offline mode: a human pasted the prompt into Claude and saved the reply).
+     */
+    public RcaReport analyzeFromRawResponse(String rawResponse, IncidentBundle bundle) {
+        log.info("Parsing externally-produced LLM response for namespace={}",
+                bundle.getNamespace());
+        RcaReport report = responseParser.parse(rawResponse, bundle);
+        report.setModelUsed("external/manual");
+        return report;
     }
 }

@@ -35,7 +35,7 @@ public class RcaService {
     private final ClaudeRcaAnalyzer claudeAnalyzer;
 
     /**
-     * Runs the full RCA pipeline for an incident window.
+     * Runs the full RCA pipeline for an incident window: collect, then analyze.
      *
      * @param namespace   Kubernetes namespace under investigation
      * @param startTime   incident window start
@@ -48,8 +48,21 @@ public class RcaService {
                                  Instant endTime,
                                  String kafkaTopic) {
 
+        IncidentBundle bundle = collectSignals(namespace, startTime, endTime, kafkaTopic);
+        return analyzeBundle(bundle);
+    }
+
+    /**
+     * Collection-only phase. Gathers signals from all sources into an {@link IncidentBundle}
+     * without making any LLM call. Safe to run on a locked-down host with no outbound internet.
+     */
+    public IncidentBundle collectSignals(String namespace,
+                                         Instant startTime,
+                                         Instant endTime,
+                                         String kafkaTopic) {
+
         log.info("════════════════════════════════════════════════════════════");
-        log.info(" RCA PIPELINE START");
+        log.info(" SIGNAL COLLECTION START");
         log.info("   namespace = {}", namespace);
         log.info("   window    = {} -> {}", startTime, endTime);
         log.info("   kafkaTopic= {}", kafkaTopic != null ? kafkaTopic : "<all>");
@@ -60,7 +73,6 @@ public class RcaService {
                 .startTime(startTime)
                 .endTime(endTime);
 
-        // ── Phase 1: Collect signals (best-effort, each guarded) ──────────────
         collectQuietly("Kubernetes", () ->
                 kubernetesCollector.collect(builder, namespace, startTime, endTime));
 
@@ -71,16 +83,24 @@ public class RcaService {
                 oracleCollector.collect(builder, startTime, endTime));
 
         IncidentBundle bundle = builder.build();
+        log.info("Signal collection complete for namespace={}", namespace);
+        return bundle;
+    }
 
-        // ── Phase 2: Analyze with Claude ──────────────────────────────────────
-        log.info("All signals collected. Handing bundle to Claude for analysis...");
+    /**
+     * Analysis-only phase. Takes a previously-collected bundle and runs it through the
+     * configured LLM backend. Safe to run on a host with LLM gateway access but no infra
+     * credentials.
+     */
+    public RcaReport analyzeBundle(IncidentBundle bundle) {
+        log.info("Handing bundle to LLM backend for analysis (namespace={})...",
+                bundle.getNamespace());
         RcaReport report = claudeAnalyzer.analyze(bundle);
 
         log.info("════════════════════════════════════════════════════════════");
-        log.info(" RCA PIPELINE COMPLETE — severity={} incidentId={}",
+        log.info(" RCA ANALYSIS COMPLETE — severity={} incidentId={}",
                 report.getSeverity(), report.getIncidentId());
         log.info("════════════════════════════════════════════════════════════");
-
         return report;
     }
 

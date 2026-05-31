@@ -27,8 +27,22 @@ CI (`.github/workflows/ci.yml`) runs `mvn -B clean verify` per module on push an
 
 - **Java 21**, Spring Boot 3.2, Lombok for boilerplate.
 - Package root: `com.example.rca` (rename to your org's package before publishing).
-- Collectors live in `collector/`, Claude interaction in `analyzer/`, orchestration in `service/`, output rendering in `report/`, CLI in `cli/`.
-- Secrets (`ANTHROPIC_API_KEY`, `ORACLE_PASSWORD`) are read from the environment — never commit them.
+- Collectors live in `collector/`, LLM backends in `llm/`, Claude prompt/parse in `analyzer/`, orchestration in `service/`, output rendering in `report/`, CLI in `cli/`.
+- Secrets (`LLM_GATEWAY_TOKEN`, `ANTHROPIC_API_KEY`, `ORACLE_PASSWORD`) are read from the environment — never commit them.
+
+## LLM backends
+
+The analyzer depends on the `LlmClient` interface, never on a vendor SDK directly. Three implementations live in `llm/`:
+
+- `GatewayLlmClient` (default) — plain JDK HTTP to an internal proxy; supports Anthropic-messages and OpenAI-chat wire formats.
+- `AnthropicApiLlmClient` — direct Anthropic SDK; only used when `LLM_BACKEND=anthropic`.
+- `OfflineLlmClient` — writes the prompt to a file for air-gapped manual analysis.
+
+`LlmClientFactory` selects the implementation from `rca.llm.backend`. When adding a new backend (e.g. a dedicated AWS Bedrock client), implement `LlmClient`, add a case to the factory, and add a config sub-block to `RcaProperties.Llm`.
+
+## Execution modes
+
+Three picocli subcommands under `RootCommand`: `collect` (no LLM call), `analyze` (LLM call or `--from-response`), and `rca` (both). The collect/analyze split exists so a host with infra access but no internet can hand a bundle file to a host with LLM access but no infra credentials.
 
 ## Known extension points (good first tasks)
 

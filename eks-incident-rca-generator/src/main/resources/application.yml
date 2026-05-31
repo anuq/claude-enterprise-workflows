@@ -13,20 +13,45 @@ logging:
     console: "%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n"
 
 rca:
-  claude:
-    # API key is read from ANTHROPIC_API_KEY env var by the SDK.
-    model: claude-sonnet-4-5
-    max-tokens: 8192
+  llm:
+    # Backend selection: gateway (default) | anthropic | offline
+    backend: ${LLM_BACKEND:gateway}
+
+    # ── Primary: internal LLM gateway / proxy ───────────────────────────────
+    # For enterprises that block direct egress to public LLM APIs and route through
+    # an approved internal gateway.
+    gateway:
+      base-url: ${LLM_GATEWAY_URL:}          # e.g. https://llm-gateway.corp.internal/v1/messages
+      wire-format: ${LLM_WIRE_FORMAT:ANTHROPIC_MESSAGES}  # or OPENAI_CHAT
+      model: ${LLM_MODEL:claude-sonnet-4-5}
+      max-tokens: 8192
+      auth-scheme: ${LLM_AUTH_SCHEME:bearer} # bearer | x-api-key | header
+      auth-header-name: ${LLM_AUTH_HEADER:Authorization}
+      auth-token-env: LLM_GATEWAY_TOKEN      # name of env var holding the token
+      connect-timeout-seconds: 10
+      request-timeout-seconds: 120
+      # Optional extra headers required by some gateways:
+      # extra-headers:
+      #   X-Tenant-Id: payments-team
+      #   X-Cost-Center: "12345"
+
+    # ── Secondary: direct Anthropic API (requires outbound egress) ───────────
+    anthropic:
+      model: ${LLM_MODEL:claude-sonnet-4-5}
+      max-tokens: 8192
+      # API key read from ANTHROPIC_API_KEY by the SDK
+
+    # ── Fallback: fully offline (air-gapped) ─────────────────────────────────
+    offline:
+      prompt-output-path: ${LLM_PROMPT_OUT:rca-prompt.txt}
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    # For AWS MSK with IAM auth, set: SASL_SSL
-    security-protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    security-protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}   # SASL_SSL for MSK + IAM
     request-timeout-ms: 30000
 
   kubernetes:
-    # Leave null to use in-cluster config or ~/.kube/config
-    kubeconfig-path: ${KUBECONFIG_PATH:}
+    kubeconfig-path: ${KUBECONFIG_PATH:}     # blank = in-cluster or ~/.kube/config
     default-namespace: default
 
   oracle:

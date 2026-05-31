@@ -2,6 +2,7 @@ package com.example.rca.model;
 
 import lombok.Builder;
 import lombok.Data;
+import lombok.extern.jackson.Jacksonized;
 
 import java.time.Instant;
 import java.util.List;
@@ -9,9 +10,13 @@ import java.util.List;
 /**
  * Aggregated snapshot of all incident signals collected from EKS, Kafka, and Oracle.
  * This is the primary input handed to Claude for RCA analysis.
+ *
+ * <p>{@code @Jacksonized} makes the Lombok builder usable for JSON deserialization, which is
+ * required for the split collect/analyze workflow where the bundle is persisted to disk.
  */
 @Data
 @Builder
+@Jacksonized
 public class IncidentBundle {
 
     /** The Kubernetes namespace under investigation */

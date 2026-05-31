@@ -1,6 +1,7 @@
 package com.example.rca.config;
 
-import com.anthropic.sdk.Anthropic;
+import com.example.rca.llm.LlmClient;
+import com.example.rca.llm.LlmClientFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.fabric8.kubernetes.client.Config;
@@ -16,12 +17,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-import javax.sql.DataSource;
 import java.util.Properties;
 
 /**
  * Wires up the external clients used by the collectors and analyzer:
- * Anthropic SDK, Kubernetes (Fabric8), Kafka AdminClient, Oracle JdbcTemplate.
+ * the pluggable LLM backend, Kubernetes (Fabric8), Kafka AdminClient, Oracle JdbcTemplate.
  */
 @Slf4j
 @Configuration
@@ -36,13 +36,14 @@ public class ClientConfig {
                 .registerModule(new JavaTimeModule());
     }
 
+    /**
+     * The LLM backend, selected by {@code rca.llm.backend}. Defaults to the internal
+     * gateway backend so the tool works in enterprises that block direct vendor egress.
+     */
     @Bean
-    public Anthropic anthropicClient() {
-        // SDK reads ANTHROPIC_API_KEY from the environment automatically.
-        // If an explicit key is configured, the SDK builder would accept it,
-        // but env-var injection is the recommended secure default.
-        log.info("Initializing Anthropic client (model={})", properties.getClaude().getModel());
-        return Anthropic.builder().build();
+    public LlmClient llmClient(ObjectMapper objectMapper) {
+        log.info("Constructing LLM client (backend={})", properties.getLlm().getBackend());
+        return new LlmClientFactory(properties, objectMapper).create();
     }
 
     @Bean

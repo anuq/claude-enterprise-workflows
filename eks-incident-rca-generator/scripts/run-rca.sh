@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
 #
-# run-rca.sh — Convenience wrapper to build and run the EKS Incident RCA Generator.
+# run-rca.sh — Convenience wrapper for the EKS Incident RCA Generator.
+#
+# Supports all three modes:
+#   collect   — gather signals into a bundle file (no LLM call)
+#   analyze   — turn a bundle into an RCA report via the configured LLM backend
+#   rca       — collect + analyze in one step (single-host)
 #
 # Usage:
-#   ./scripts/run-rca.sh <namespace> <start-iso> <end-iso> [kafka-topic]
+#   ./scripts/run-rca.sh rca     <namespace> <start> <end> [topic]
+#   ./scripts/run-rca.sh collect <namespace> <start> <end> [topic]
+#   ./scripts/run-rca.sh analyze <bundle-file> [output-file]
 #
-# Example:
-#   ./scripts/run-rca.sh payments 2024-11-01T14:00:00Z 2024-11-01T16:00:00Z payment-events
+# LLM backend is selected by LLM_BACKEND (gateway | anthropic | offline), default gateway.
 #
-# Required environment variables:
-#   ANTHROPIC_API_KEY       — your Anthropic API key
+# Common environment variables:
+#   LLM_BACKEND             — gateway | anthropic | offline   (default gateway)
+#   LLM_GATEWAY_URL         — internal gateway endpoint        (gateway backend)
+#   LLM_GATEWAY_TOKEN       — gateway auth token               (gateway backend)
+#   LLM_WIRE_FORMAT         — ANTHROPIC_MESSAGES | OPENAI_CHAT (gateway backend)
+#   ANTHROPIC_API_KEY       — only for the 'anthropic' backend
 #   KAFKA_BOOTSTRAP_SERVERS — Kafka/MSK bootstrap servers
-#   KUBECONFIG              — path to your EKS kubeconfig (or use in-cluster)
-#   ORACLE_JDBC_URL         — Oracle JDBC URL (optional; set ORACLE_ENABLED=false to skip)
-#   ORACLE_USERNAME         — Oracle read-only username
-#   ORACLE_PASSWORD         — Oracle password
+#   KUBECONFIG_PATH         — EKS kubeconfig (or in-cluster)
+#   ORACLE_JDBC_URL / ORACLE_USERNAME / ORACLE_PASSWORD — Oracle (set ORACLE_ENABLED=false to skip)
 
 set -euo pipefail
 
-NAMESPACE="${1:?Usage: run-rca.sh <namespace> <start> <end> [topic]}"
-START="${2:?start time (ISO-8601) required}"
-END="${3:?end time (ISO-8601) required}"
-TOPIC="${4:-}"
-
-JAR="target/eks-incident-rca-generator-1.0.0-SNAPSHOT.jar"
-
-if [[ -z "${ANTHROPIC_API_KEY:-}" ]]; then
-  echo "ERROR: ANTHROPIC_API_KEY is not set." >&2
-  exit 1
-fi
+JAR="target/eks-incident-rca-generator-1.1.0-SNAPSHOT.jar"
+MODE="${1:?Usage: run-rca.sh <collect|analyze|rca> ...}"
+shift
 
 # Build if the jar is missing
 if [[ ! -f "$JAR" ]]; then
@@ -36,15 +36,27 @@ if [[ ! -f "$JAR" ]]; then
   mvn -q -B clean package -DskipTests
 fi
 
-OUTPUT="rca-report-${NAMESPACE}-$(date +%Y%m%d-%H%M%S).md"
-
-echo "==> Running RCA for namespace=$NAMESPACE window=[$START -> $END]"
-
-ARGS=(rca --namespace "$NAMESPACE" --start "$START" --end "$END" --output "$OUTPUT")
-if [[ -n "$TOPIC" ]]; then
-  ARGS+=(--kafka-topic "$TOPIC")
-fi
-
-java -jar "$JAR" "${ARGS[@]}"
-
-echo "==> Done. Report written to: $OUTPUT"
+case "$MODE" in
+  collect)
+    NS="${1:?namespace}"; START="${2:?start}"; END="${3:?end}"; TOPIC="${4:-}"
+    BUNDLE="incident-bundle-${NS}-$(date +%Y%m%d-%H%M%S).json"
+    ARGS=(collect --namespace "$NS" --start "$START" --end "$END" --bundle "$BUNDLE")
+    [[ -n "$TOPIC" ]] && ARGS+=(--kafka-topic "$TOPIC")
+    java -jar "$JAR" "${ARGS[@]}"
+    ;;
+  analyze)
+    BUNDLE="${1:?bundle file}"; OUT="${2:-rca-report-$(date +%Y%m%d-%H%M%S).md}"
+    java -jar "$JAR" analyze --bundle "$BUNDLE" --output "$OUT"
+    ;;
+  rca)
+    NS="${1:?namespace}"; START="${2:?start}"; END="${3:?end}"; TOPIC="${4:-}"
+    OUT="rca-report-${NS}-$(date +%Y%m%d-%H%M%S).md"
+    ARGS=(rca --namespace "$NS" --start "$START" --end "$END" --output "$OUT")
+    [[ -n "$TOPIC" ]] && ARGS+=(--kafka-topic "$TOPIC")
+    java -jar "$JAR" "${ARGS[@]}"
+    ;;
+  *)
+    echo "Unknown mode '$MODE'. Use: collect | analyze | rca" >&2
+    exit 1
+    ;;
+esac
